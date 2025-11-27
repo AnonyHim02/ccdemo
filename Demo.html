@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bank Complaint Demo</title>
+<style>
+  body{font-family:Arial,sans-serif; background:#f4f7fb; display:flex; justify-content:center; align-items:flex-start; padding:50px; margin:0;}
+  .panel{background:#fff; padding:25px; border-radius:12px; box-shadow:0 6px 18px rgba(16,24,40,0.06); width:550px;}
+  h1{margin-top:0;}
+  select,input,textarea{width:100%; padding:10px; margin-bottom:15px; border-radius:8px; border:1px solid #ccc; font-size:14px;}
+  label{font-size:13px; margin-bottom:5px; display:block;}
+  button{padding:10px 16px; border:none; border-radius:8px; background:#0b74de; color:white; cursor:pointer; font-weight:600;}
+  button:hover{background:#095bb5;}
+  .dynamic-field{animation:fadeIn 0.3s ease-in;}
+  @keyframes fadeIn{from{opacity:0;}to{opacity:1;}}
+  .payload{background:#f1f3f6; padding:10px; font-family:monospace; white-space:pre-wrap; border-radius:8px;}
+  .hidden{display:none;}
+</style>
+</head>
+<body>
+<div class="panel">
+  <h1>Bank Complaint Demo</h1>
+  
+  <label>Broad Category</label>
+  <select id="broadCategory">
+    <option value="">-- Choose Category --</option>
+  </select>
+  
+  <label>Specific Issue</label>
+  <select id="specificIssue" class="hidden">
+    <option value="">-- Choose Specific Issue --</option>
+  </select>
+
+  <div id="dynamicFields"></div>
+
+  <button onclick="submitForm()">Submit</button>
+
+  <h2>Structured Payload</h2>
+  <pre id="payload" class="payload">No submission yet.</pre>
+</div>
+
+<script>
+// Expanded banking taxonomy
+const TAXONOMY = {
+  "Cards": {
+    "Credit Card": {
+      "Card Not Delivered":["Full Name","Address","Phone Number"],
+      "Card Blocked":["Full Name","Phone Number","Reason for Blocking"],
+      "PIN Reset":["Full Name","ATM ID or Device Info"]
+    },
+    "Debit Card": {
+      "Card Not Delivered":["Account Number","Full Name","Address","Phone Number" , "New Issuance, Replacement, or Card Renewal"],
+      "Card Blocked":["Full Name","Phone Number","Reason for Blocking"]
+    },
+    "Prepaid Card": {
+      "Card Not Delivered":["Reference Number","Full Name","Address","Phone Number"],
+      "Top-up Issue":["Full Name","Card Number","Amount"]
+    }
+  },
+  "ATM & Cash Services": {
+    "Incomplete Deposit":["ATM ID","Transaction Time","Amount Requested","Amount Collected", "Amount Missing","Full Name"],
+    "Incomplite Withdrawal":["ATM ID","Transaction Time","Amount Requested","Amount Collected", "Amount Missing","Full Name"],
+    "Incomplete Foreign Exchange":["ATM ID","Transaction Time","Amount Requested","Amount Collected", "Amount Missing","Foreign Currency","Full Name"]
+  },
+  "Accounts & Deposits": {
+    "Deposit Not Reflected":["Account Number","Amount","Date"],
+    "Wrong Account Debited":["Account Number","Transaction ID","Amount"],
+    "Account Statement Request":["Account Number","Email"]
+  },
+  "Loans & Financing": {
+    "Loan Disbursement Delay":["Loan Reference Number","Full Name","Account Number"],
+    "Interest Miscalculation":["Loan Reference Number","Full Name","Amount"],
+    "EMI Payment Issue":["Loan Reference Number","Full Name","EMI Month"]
+  },
+"Mobile & Online Banking": {
+    "Login Failure":["Device Info","Full Name"],
+    "Biometric Issue":["Device Info","Screenshot (if any)","Full Name"],
+    "App Crash":["Device Info","App Version","Full Name"],
+    "Transaction Not Showing":["Transaction ID","Amount","Full Name"]
+  },
+  "Payments & Transfers": {
+    "Failed Transfer":["Transaction ID","Amount","Sender Account","Receiver Account"],
+    "Delayed Payment":["Transaction ID","Amount","Date"],
+    "Payment Reversal":["Transaction ID","Amount","Full Name"]
+  }
+};
+
+// DOM Elements
+const broadEl = document.getElementById("broadCategory");
+const specificEl = document.getElementById("specificIssue");
+const dynamicFields = document.getElementById("dynamicFields");
+const payloadEl = document.getElementById("payload");
+
+// Populate broad categories
+for(let cat in TAXONOMY){
+  let o = document.createElement("option");
+  o.value = cat; o.textContent = cat;
+  broadEl.appendChild(o);
+}
+
+// When broad category changes
+broadEl.addEventListener("change",()=>{
+  specificEl.innerHTML = '<option value="">-- Choose Specific Issue --</option>';
+  specificEl.classList.add("hidden");
+  dynamicFields.innerHTML="";
+  if(!broadEl.value) return;
+
+  const issues = TAXONOMY[broadEl.value];
+  // If category has subcategories (like Cards with Credit/Debit/Prepaid)
+  if(typeof issues[Object.keys(issues)[0]] === "object" && !Array.isArray(issues[Object.keys(issues)[0]])){
+    // Flatten subcategories
+    for(let subCat in issues){
+      for(let issue in issues[subCat]){
+        let o = document.createElement("option");
+        o.value = subCat + " → " + issue;
+        o.textContent = subCat + " → " + issue;
+        specificEl.appendChild(o);
+      }
+    }
+  } else {
+    // Direct issues
+    for(let issue in issues){
+      let o = document.createElement("option");
+      o.value = issue; o.textContent = issue;
+      specificEl.appendChild(o);
+    }
+  }
+
+  specificEl.classList.remove("hidden");
+});
+
+// When specific issue changes
+specificEl.addEventListener("change",()=>{
+  dynamicFields.innerHTML="";
+  if(!specificEl.value) return;
+
+  let [subCat, issue] = specificEl.value.includes(" → ") ? specificEl.value.split(" → ") : [null,specificEl.value];
+
+  let fields;
+  if(subCat){
+    fields = TAXONOMY[broadEl.value][subCat][issue];
+  } else {
+    fields = TAXONOMY[broadEl.value][issue];
+  }
+
+  fields.forEach(f=>{
+    const div=document.createElement("div"); div.classList.add("dynamic-field");
+    const label=document.createElement("label"); label.textContent=f;
+    const input=document.createElement("input"); input.type="text"; input.placeholder=f;
+    div.appendChild(label); div.appendChild(input);
+    dynamicFields.appendChild(div);
+  });
+  // Free text
+  const div=document.createElement("div"); div.classList.add("dynamic-field");
+  const label=document.createElement("label"); label.textContent="Additional Notes";
+  const textarea=document.createElement("textarea"); textarea.placeholder="Describe your issue";
+  div.appendChild(label); div.appendChild(textarea);
+  dynamicFields.appendChild(div);
+});
+
+// Submit
+function submitForm(){
+  const broad=broadEl.value;
+  const specific=specificEl.value;
+  if(!broad || !specific){alert("Please choose category and specific issue."); return;}
+  const inputs = dynamicFields.querySelectorAll("input,textarea");
+  const data={};
+  inputs.forEach(i=>{data[i.previousSibling.textContent]=i.value || "N/A";});
+  const payload = {broadCategory:broad, specificIssue:specific, requiredData:data};
+  payloadEl.textContent = JSON.stringify(payload,null,2);
+}
+</script>
